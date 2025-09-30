@@ -5,7 +5,6 @@ import * as process from 'node:process'
 import * as dotenv from 'dotenv'
 import express from 'express'
 import jwt from 'jsonwebtoken'
-import { ObjectId } from 'mongodb'
 import speakeasy from 'speakeasy'
 import { chatConfig, containsSensitiveWords, initAuditService } from './chatgpt'
 import { auth, getUserId } from './middleware/auth'
@@ -41,7 +40,7 @@ import {
   updateUserStatus,
   upsertKey,
   verifyUser,
-} from './storage/mongo'
+} from './storage/mysql'
 import { TwoFAConfig } from './types'
 import { hasAnyRole, isEmail, isNotEmptyString } from './utils/is'
 import { sendNoticeMail, sendResetPasswordMail, sendTestMail, sendVerifyMail, sendVerifyMailAdmin } from './utils/mail'
@@ -77,6 +76,7 @@ app.all('/', (_, res, next) => {
 router.post('/user-register', authLimiter, async (req, res) => {
   try {
     const { username, password } = req.body as { username: string, password: string }
+    globalThis.console.log('User registration request:', { username })
     const config = await getCacheConfig()
     if (!config.siteConfig.registerEnabled) {
       res.send({ status: 'Fail', message: '注册账号功能未启用 | Register account is disabled!', data: null })
@@ -132,6 +132,7 @@ router.post('/user-register', authLimiter, async (req, res) => {
 router.post('/config', rootAuth, async (req, res) => {
   try {
     const userId = req.headers.userId.toString()
+    globalThis.console.log('Config request from user:', userId)
     if (!isAdmin(userId))
       throw new Error('无权限 | No permission.')
 
@@ -150,6 +151,7 @@ router.post('/session', async (req, res) => {
     const authProxyEnabled = config.siteConfig.authProxyEnabled
     const allowRegister = config.siteConfig.registerEnabled
     const userId = await getUserId(req)
+    globalThis.console.log('Session userId:', userId)
     const chatModels: {
       label: string
       key: string
@@ -167,30 +169,27 @@ router.post('/session', async (req, res) => {
     let userInfo: { name: string, description: string, avatar: string, userId: string, root: boolean, roles: UserRole[], config: UserConfig, advanced: AdvancedConfig }
     if (userId != null) {
       const user = await getUserById(userId)
-      if (user === null) {
-        globalThis.console.error(`session userId ${userId} but query user is null.`)
+      globalThis.console.log('User object from DB:', user)
+      if (!user) {
+        globalThis.console.error(`session userId ${userId} but query user is null or undefined.`)
         res.send({
-          status: 'Success',
-          message: '',
-          data: {
-            auth: hasAuth,
-            allowRegister,
-            title: config.siteConfig.siteTitle,
-            chatModels,
-            allChatModels: chatModelOptions,
-            showWatermark: config.siteConfig?.showWatermark,
-          },
+          status: 'Fail',
+          message: 'User not found',
+          data: null,
         })
         return
       }
 
-      if (!user?.config) {
+      if (!user.config) {
+        globalThis.console.log('User config is missing, creating a new one.')
         user.config = new UserConfig()
       }
-      if (!user.config?.chatModel) {
+      if (!user.config.chatModel) {
+        globalThis.console.log('User chatModel is missing, setting a default one.')
         user.config.chatModel = config?.siteConfig?.chatModels.split(',')[0]
       }
-      if (user.config?.maxContextCount === undefined) {
+      if (user.config.maxContextCount === undefined) {
+        globalThis.console.log('User maxContextCount is missing, setting a default one.')
         user.config.maxContextCount = 10
       }
 
@@ -198,7 +197,7 @@ router.post('/session', async (req, res) => {
         name: user.name,
         description: user.description,
         avatar: user.avatar,
-        userId: user._id.toString(),
+        userId: user.id.toString(),
         root: user.roles.includes(UserRole.Admin),
         roles: user.roles,
         config: user.config,
@@ -272,6 +271,7 @@ router.post('/session', async (req, res) => {
 router.post('/user-login', authLimiter, async (req, res) => {
   try {
     const { username, password, token } = req.body as { username: string, password: string, token?: string }
+    globalThis.console.log('User login request:', { username })
     if (!username || !password || !isEmail(username))
       throw new Error('用户名或密码为空 | Username or password is empty')
 
@@ -305,7 +305,7 @@ router.post('/user-login', authLimiter, async (req, res) => {
       name: user.name ? user.name : user.email,
       avatar: user.avatar,
       description: user.description,
-      userId: user._id.toString(),
+      userId: user.id.toString(),
       root: user.roles.includes(UserRole.Admin),
       config: user.config,
     } as AuthJwtPayload, config.siteConfig.loginSalt.trim())
@@ -317,12 +317,14 @@ router.post('/user-login', authLimiter, async (req, res) => {
 })
 
 router.post('/user-logout', async (req, res) => {
+  globalThis.console.log('User logout request')
   res.send({ status: 'Success', message: '退出登录成功 | Logout successful', data: null })
 })
 
 router.post('/user-send-reset-mail', authLimiter, async (req, res) => {
   try {
     const { username } = req.body as { username: string }
+    globalThis.console.log('Send reset mail request:', { username })
     if (!username || !isEmail(username))
       throw new Error('请输入格式正确的邮箱 | Please enter a correctly formatted email address.')
 
@@ -340,6 +342,7 @@ router.post('/user-send-reset-mail', authLimiter, async (req, res) => {
 router.post('/user-reset-password', authLimiter, async (req, res) => {
   try {
     const { username, password, sign } = req.body as { username: string, password: string, sign: string }
+    globalThis.console.log('Reset password request:', { username })
     if (!username || !password || !isEmail(username))
       throw new Error('用户名或密码为空 | Username or password is empty')
     if (!sign || !checkUserResetPassword(sign, username))
@@ -348,7 +351,7 @@ router.post('/user-reset-password', authLimiter, async (req, res) => {
     if (user == null || user.status !== Status.Normal)
       throw new Error('账户状态异常 | Account status abnormal.')
 
-    updateUserPassword(user._id.toString(), md5(password))
+    updateUserPassword(user.id.toString(), md5(password))
 
     res.send({ status: 'Success', message: '密码重置成功 | Password reset successful', data: null })
   }
@@ -361,7 +364,7 @@ router.post('/user-info', auth, async (req, res) => {
   try {
     const { name, avatar, description } = req.body as UserInfo
     const userId = req.headers.userId.toString()
-
+    globalThis.console.log('Update user info request for user:', userId)
     const user = await getUserById(userId)
     if (user == null || user.status !== Status.Normal)
       throw new Error('用户不存在 | User does not exist.')
@@ -378,7 +381,7 @@ router.post('/user-updateamtinfo', auth, async (req, res) => {
   try {
     const { useAmount } = req.body as { useAmount: number }
     const userId = req.headers.userId.toString()
-
+    globalThis.console.log('Update user amount request for user:', userId)
     const user = await getUserById(userId)
     if (user == null || user.status !== Status.Normal)
       throw new Error('用户不存在 | User does not exist.')
@@ -394,6 +397,7 @@ router.post('/user-updateamtinfo', auth, async (req, res) => {
 router.get('/user-getamtinfo', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
+    globalThis.console.log('Get user amount request for user:', userId)
     const user = await getUserById(userId)
     const data = {
       amount: user.useAmount,
@@ -412,6 +416,7 @@ router.post('/redeem-card', auth, async (req, res) => {
   try {
     const { redeemCardNo } = req.body as { redeemCardNo: string }
     const userId = req.headers.userId.toString()
+    globalThis.console.log('Redeem card request for user:', userId)
     const user = await getUserById(userId)
 
     if (user == null || user.status !== Status.Normal)
@@ -438,6 +443,7 @@ router.post('/redeem-card', auth, async (req, res) => {
 router.post('/giftcard-update', rootAuth, async (req, res) => {
   try {
     const { data, overRideSwitch } = req.body as { data: GiftCard[], overRideSwitch: boolean }
+    globalThis.console.log('Update gift card request')
     await updateGiftCards(data, overRideSwitch)
     res.send({ status: 'Success', message: '更新成功 | Update successfully' })
   }
@@ -450,7 +456,7 @@ router.post('/user-chat-model', auth, async (req, res) => {
   try {
     const { chatModel } = req.body as { chatModel: string }
     const userId = req.headers.userId.toString()
-
+    globalThis.console.log('Update user chat model request for user:', userId)
     const user = await getUserById(userId)
     if (user == null || user.status !== Status.Normal)
       throw new Error('用户不存在 | User does not exist.')
@@ -466,7 +472,7 @@ router.post('/user-max-context-count', auth, async (req, res) => {
   try {
     const { maxContextCount } = req.body as { maxContextCount: number }
     const userId = req.headers.userId.toString()
-
+    globalThis.console.log('Update user max context count request for user:', userId)
     const user = await getUserById(userId)
     if (user == null || user.status !== Status.Normal)
       throw new Error('用户不存在 | User does not exist.')
@@ -482,6 +488,7 @@ router.get('/users', rootAuth, async (req, res) => {
   try {
     const page = +req.query.page
     const size = +req.query.size
+    globalThis.console.log('Get users request:', { page, size })
     const data = await getUsers(page, size)
     res.send({ status: 'Success', message: '获取成功 | Get successfully', data })
   }
@@ -493,6 +500,7 @@ router.get('/users', rootAuth, async (req, res) => {
 router.post('/user-status', rootAuth, async (req, res) => {
   try {
     const { userId, status } = req.body as { userId: string, status: Status }
+    globalThis.console.log('Update user status request:', { userId, status })
     const user = await getUserById(userId)
     await updateUserStatus(userId, status)
     if ((user.status === Status.PreVerify || user.status === Status.AdminVerify) && status === Status.Normal)
@@ -508,13 +516,14 @@ router.post('/user-status', rootAuth, async (req, res) => {
 router.post('/user-edit', rootAuth, async (req, res) => {
   try {
     const { userId, email, password, roles, remark, useAmount, limit_switch } = req.body as { userId?: string, email: string, password: string, roles: UserRole[], remark?: string, useAmount?: number, limit_switch?: boolean }
+    globalThis.console.log('User edit request:', { userId, email })
     if (userId) {
       await updateUser(userId, roles, password, remark, Number(useAmount), limit_switch)
     }
     else {
       const newPassword = md5(password)
       const user = await createUser(email, newPassword, roles, null, remark, Number(useAmount), limit_switch)
-      await updateUserStatus(user._id.toString(), Status.Normal)
+      await updateUserStatus(user.id.toString(), Status.Normal)
     }
     res.send({ status: 'Success', message: '更新成功 | Update successfully' })
   }
@@ -526,6 +535,7 @@ router.post('/user-edit', rootAuth, async (req, res) => {
 router.post('/user-password', auth, async (req, res) => {
   try {
     let { oldPassword, newPassword, confirmPassword } = req.body as { oldPassword: string, newPassword: string, confirmPassword: string }
+    globalThis.console.log('User password change request')
     if (!oldPassword || !newPassword || !confirmPassword)
       throw new Error('密码不能为空 | Password cannot be empty')
     if (newPassword !== confirmPassword)
@@ -539,10 +549,8 @@ router.post('/user-password', auth, async (req, res) => {
     oldPassword = md5(oldPassword)
     newPassword = md5(newPassword)
     const result = await updateUserPasswordWithVerifyOld(userId, oldPassword, newPassword)
-    if (result.matchedCount <= 0)
-      throw new Error('旧密码错误 | Old password error')
-    if (result.modifiedCount <= 0)
-      throw new Error('更新失败 | Update error')
+    if (!result)
+      throw new Error('旧密码错误或更新失败 | Old password error or update failed')
     res.send({ status: 'Success', message: '更新成功 | Update successfully' })
   }
   catch (error) {
@@ -944,6 +952,11 @@ router.get('/setting-keys', rootAuth, async (req, res) => {
 router.post('/setting-key-status', rootAuth, async (req, res) => {
   try {
     const { id, status } = req.body as { id: string, status: Status }
+    globalThis.console.log('Received request to update API key status:', { id, status })
+    if (id === undefined) {
+      res.send({ status: 'Fail', message: 'ID is undefined', data: null })
+      return
+    }
     await updateApiKeyStatus(id, status)
     clearApiKeyCache()
     res.send({ status: 'Success', message: '更新成功 | Update successfully' })
@@ -956,8 +969,9 @@ router.post('/setting-key-status', rootAuth, async (req, res) => {
 router.post('/setting-key-upsert', rootAuth, async (req, res) => {
   try {
     const keyConfig = req.body as KeyConfig
-    if (keyConfig._id !== undefined)
-      keyConfig._id = new ObjectId(keyConfig._id)
+    globalThis.console.log('Upsert key request:', keyConfig)
+    if (keyConfig.id !== undefined)
+      keyConfig.id = Number(keyConfig.id)
     await upsertKey(keyConfig)
     clearApiKeyCache()
     res.send({ status: 'Success', message: '成功 | Successfully' })
@@ -975,7 +989,7 @@ router.post('/statistics/by-day', auth, async (req, res) => {
     else if (!isAdmin(req.headers.userId as string))
       throw new Error('无权限 | No permission')
 
-    const data = await getUserStatisticsByDay(new ObjectId(userId as string), start, end)
+    const data = await getUserStatisticsByDay(Number(userId as string), start, end)
     res.send({ status: 'Success', message: '', data })
   }
   catch (error) {

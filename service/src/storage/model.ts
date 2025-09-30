@@ -1,4 +1,3 @@
-import type { ObjectId } from 'mongodb'
 import type { TextAuditServiceOptions, TextAuditServiceProvider } from 'src/utils/textAudit'
 
 export enum Status {
@@ -24,7 +23,7 @@ export enum UserRole {
 }
 // 新增一个兑换码的类
 export class GiftCard {
-  _id: ObjectId
+  id: number
   cardno: string
   amount: number
   redeemed: number // boolean
@@ -37,7 +36,7 @@ export class GiftCard {
 }
 
 export class UserInfo {
-  _id: ObjectId
+  id: number
   name: string
   email: string
   password: string
@@ -75,7 +74,7 @@ export class UserConfig {
 }
 
 export class ChatRoom {
-  _id: ObjectId
+  id: number
   roomId: number
   userId: string
   title: string
@@ -124,7 +123,7 @@ export class SearchResult {
 }
 
 export class ChatInfo {
-  _id: ObjectId
+  id: number
   roomId: number
   model: string
   uuid: number
@@ -158,10 +157,10 @@ export class UsageResponse {
 }
 
 export class ChatUsage {
-  _id: ObjectId
-  userId: ObjectId
+  id: number
+  userId: number
   roomId: number
-  chatId: ObjectId
+  chatId: number
   messageId: string
   model: string
   promptTokens: number
@@ -169,7 +168,7 @@ export class ChatUsage {
   totalTokens: number
   estimated: boolean
   dateTime: number
-  constructor(userId: ObjectId, roomId: number, chatId: ObjectId, messageId: string, model: string, usage?: UsageResponse) {
+  constructor(userId: number, roomId: number, chatId: number, messageId: string, model: string, usage?: UsageResponse) {
     this.userId = userId
     this.roomId = roomId
     this.chatId = chatId
@@ -205,7 +204,7 @@ export class SearchServiceOptions {
 
 export class Config {
   constructor(
-    public _id: ObjectId,
+    public id: number,
     public timeoutMs: number,
     public apiKey?: string,
     public apiDisableDebug?: boolean,
@@ -286,7 +285,7 @@ export enum TextAudioType {
 }
 
 export class KeyConfig {
-  _id: ObjectId
+  id: number
   key: string
   keyModel: APIMODEL
   chatModels: string[]
@@ -305,7 +304,7 @@ export class KeyConfig {
 }
 
 export class BuiltInPrompt {
-  _id: ObjectId
+  id: number
   title: string
   value: string
   constructor(title: string, value: string) {
@@ -315,7 +314,7 @@ export class BuiltInPrompt {
 }
 
 export class UserPrompt {
-  _id: ObjectId
+  id: number
   userId: string
   title: string
   value: string

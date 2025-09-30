@@ -93,7 +93,7 @@ function createColumns(): DataTableColumns {
     },
     {
       title: 'Action',
-      key: '_id',
+      key: 'id',
       width: 220,
       fixed: 'right',
       render(row: any) {
@@ -106,7 +106,7 @@ function createColumns(): DataTableColumns {
               marginRight: '6px',
             },
             type: 'error',
-            onClick: () => handleUpdateApiKeyStatus(row._id as string, Status.Disabled),
+            onClick: () => handleUpdateApiKeyStatus(row.id as string, Status.Disabled),
           },
           { default: () => t('common.delete') },
         ))
@@ -228,7 +228,7 @@ onMounted(async () => {
         <NDataTable
           remote
           :loading="loading"
-          :row-key="(rowData) => rowData._id"
+          :row-key="(rowData) => rowData.id"
           :columns="columns"
           :data="keys"
           :pagination="pagination"

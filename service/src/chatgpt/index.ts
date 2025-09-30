@@ -10,7 +10,7 @@ import OpenAI from 'openai'
 import * as undici from 'undici'
 import { getCacheApiKeys, getCacheConfig, getOriginConfig } from '../storage/config'
 import { Status, UsageResponse } from '../storage/model'
-import { getChatByMessageId, updateChatSearchQuery, updateChatSearchResult } from '../storage/mongo'
+import { getChatByMessageId, updateChatSearchQuery, updateChatSearchResult } from '../storage/mysql'
 import { sendResponse } from '../utils'
 import { convertImageUrl } from '../utils/image'
 import { hasAnyRole, isNotEmptyString } from '../utils/is'
@@ -64,7 +64,7 @@ async function chatReplyProcess(options: RequestOptions) {
   const model = options.room.chatModel
   const searchEnabled = options.room.searchEnabled
   const key = await getRandomApiKey(options.user, model)
-  const userId = options.user._id.toString()
+  const userId = options.user.id.toString()
   const maxContextCount = options.room.maxContextCount ?? 10
   const messageId = options.messageId
   if (key == null || key === undefined)

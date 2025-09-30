@@ -1,6 +1,5 @@
 import type { UserPrompt } from '../storage/model'
 import Router from 'express'
-import { ObjectId } from 'mongodb'
 import { auth } from '../middleware/auth'
 import {
   clearUserPrompt,
@@ -9,20 +8,20 @@ import {
   getUserPromptList,
   importUserPrompt,
   upsertUserPrompt,
-} from '../storage/mongo'
+} from '../storage/mysql'
 
 export const router = Router()
 
 router.get('/prompt-list', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
-
+    globalThis.console.log('Get prompt-list request for user:', userId)
     // 获取用户自定义提示词
     const userPrompts = await getUserPromptList(userId)
     const userResult = []
     userPrompts.data.forEach((p) => {
       userResult.push({
-        _id: p._id,
+        id: p.id,
         title: p.title,
         value: p.value,
         type: 'user-defined',
@@ -34,7 +33,7 @@ router.get('/prompt-list', auth, async (req, res) => {
     const builtInResult = []
     builtInPrompts.data.forEach((p) => {
       builtInResult.push({
-        _id: p._id,
+        id: p.id,
         title: p.title,
         value: p.value,
         type: 'built-in',
@@ -65,11 +64,12 @@ router.post('/prompt-upsert', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const userPrompt = req.body as UserPrompt
-    if (userPrompt._id !== undefined)
-      userPrompt._id = new ObjectId(userPrompt._id)
+    globalThis.console.log('Upsert prompt request for user:', userId)
+    if (userPrompt.id !== undefined)
+      userPrompt.id = Number(userPrompt.id)
     userPrompt.userId = userId
     const newUserPrompt = await upsertUserPrompt(userPrompt)
-    res.send({ status: 'Success', message: '成功 | Successfully', data: { _id: newUserPrompt._id.toHexString() } })
+    res.send({ status: 'Success', message: '成功 | Successfully', data: { id: newUserPrompt.id } })
   }
   catch (error) {
     res.send({ status: 'Fail', message: error.message, data: null })
@@ -79,6 +79,7 @@ router.post('/prompt-upsert', auth, async (req, res) => {
 router.post('/prompt-delete', auth, async (req, res) => {
   try {
     const { id } = req.body as { id: string }
+    globalThis.console.log('Delete prompt request for id:', id)
     await deleteUserPrompt(id)
     res.send({ status: 'Success', message: '成功 | Successfully' })
   }
@@ -90,6 +91,7 @@ router.post('/prompt-delete', auth, async (req, res) => {
 router.post('/prompt-clear', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
+    globalThis.console.log('Clear prompt request for user:', userId)
     await clearUserPrompt(userId)
     res.send({ status: 'Success', message: '成功 | Successfully' })
   }
@@ -102,6 +104,7 @@ router.post('/prompt-import', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const userPrompt = req.body as UserPrompt[]
+    globalThis.console.log('Import prompt request for user:', userId)
     const updatedUserPrompt = userPrompt.map((prompt) => {
       return {
         ...prompt,

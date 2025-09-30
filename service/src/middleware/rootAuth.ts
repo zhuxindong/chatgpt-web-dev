@@ -3,7 +3,7 @@ import * as dotenv from 'dotenv'
 import jwt from 'jsonwebtoken'
 import { authProxyHeaderName, getCacheConfig } from '../storage/config'
 import { Status, UserRole } from '../storage/model'
-import { getUser, getUserById } from '../storage/mongo'
+import { getUser, getUserById } from '../storage/mysql'
 
 dotenv.config()
 
@@ -14,7 +14,7 @@ async function rootAuth(req, res, next) {
     try {
       const username = req.header(authProxyHeaderName)
       const user = await getUser(username)
-      req.headers.userId = user._id
+      req.headers.userId = user.id.toString()
       if (user == null || user.status !== Status.Normal || !user.roles.includes(UserRole.Admin))
         res.send({ status: 'Fail', message: '无权限 | No permission.', data: null })
       else

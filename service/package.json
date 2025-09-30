@@ -11,7 +11,7 @@
     "chatgpt",
     "chatbot",
     "express",
-    "mongodb"
+    "mysql"
   ],
   "engines": {
     "node": "^16 || ^18 || ^20 || ^22"
@@ -38,8 +38,8 @@
     "express-rate-limit": "^6.7.0",
     "file-type": "^19.0.0",
     "jsonwebtoken": "^9.0.0",
-    "mongodb": "^6.16.0",
     "multer": "^2.0.0",
+    "mysql2": "^3.10.3",
     "nodemailer": "^6.9.13",
     "openai": "^5.19.1",
     "request-ip": "^3.3.0",

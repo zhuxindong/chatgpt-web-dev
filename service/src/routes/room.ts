@@ -14,13 +14,14 @@ import {
   updateRoomSearchEnabled,
   updateRoomThinkEnabled,
   updateRoomUsingContext,
-} from '../storage/mongo'
+} from '../storage/mysql'
 
 export const router = Router()
 
 router.get('/chatrooms', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
+    globalThis.console.log('Get chatrooms request for user:', userId)
     const rooms = await getChatRooms(userId)
     const result = []
     rooms.forEach((r) => {
@@ -61,9 +62,11 @@ router.get('/chatrooms-count', auth, async (req, res) => {
     const userId = req.query.userId as string
     const page = +req.query.page
     const size = +req.query.size
+    globalThis.console.log('Get chatrooms-count request:', { userId, page, size })
     const rooms = await getChatRoomsCount(userId, page, size)
     const result = []
-    rooms.data.forEach((r) => {
+    const roomData: any = rooms.data
+    roomData.forEach((r) => {
       result.push({
         roomId: r.roomId,
         title: r.title,
@@ -86,6 +89,7 @@ router.post('/room-create', auth, async (req, res) => {
     const userId = req.headers.userId as string
     const user = await getUserById(userId)
     const { title, roomId } = req.body as { title: string, roomId: number }
+    globalThis.console.log('Create room request:', { userId, title, roomId })
     const room = await createChatRoom(userId, title, roomId, user.config?.chatModel, user.config?.maxContextCount)
     res.send({ status: 'Success', message: null, data: room })
   }
@@ -99,6 +103,7 @@ router.post('/room-rename', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { title, roomId } = req.body as { title: string, roomId: number }
+    globalThis.console.log('Rename room request:', { userId, title, roomId })
     const success = await renameChatRoom(userId, title, roomId)
     if (success)
       res.send({ status: 'Success', message: null, data: null })
@@ -115,6 +120,7 @@ router.post('/room-prompt', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { prompt, roomId } = req.body as { prompt: string, roomId: number }
+    globalThis.console.log('Update room prompt request:', { userId, roomId })
     const success = await updateRoomPrompt(userId, roomId, prompt)
     if (success)
       res.send({ status: 'Success', message: 'Saved successfully', data: null })
@@ -131,6 +137,7 @@ router.post('/room-chatmodel', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { chatModel, roomId } = req.body as { chatModel: string, roomId: number }
+    globalThis.console.log('Update room chat model request:', { userId, roomId, chatModel })
     const success = await updateRoomChatModel(userId, roomId, chatModel)
     if (success)
       res.send({ status: 'Success', message: 'Saved successfully', data: null })
@@ -147,6 +154,7 @@ router.post('/room-max-context-count', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { maxContextCount, roomId } = req.body as { maxContextCount: number, roomId: number }
+    globalThis.console.log('Update room max context count request:', { userId, roomId, maxContextCount })
     const success = await updateRoomMaxContextCount(userId, roomId, maxContextCount)
     if (success)
       res.send({ status: 'Success', message: 'Saved successfully', data: null })
@@ -163,6 +171,7 @@ router.post('/room-search-enabled', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { searchEnabled, roomId } = req.body as { searchEnabled: boolean, roomId: number }
+    globalThis.console.log('Update room search enabled request:', { userId, roomId, searchEnabled })
     const success = await updateRoomSearchEnabled(userId, roomId, searchEnabled)
     if (success)
       res.send({ status: 'Success', message: 'Saved successfully', data: null })
@@ -179,6 +188,7 @@ router.post('/room-think-enabled', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { thinkEnabled, roomId } = req.body as { thinkEnabled: boolean, roomId: number }
+    globalThis.console.log('Update room think enabled request:', { userId, roomId, thinkEnabled })
     const success = await updateRoomThinkEnabled(userId, roomId, thinkEnabled)
     if (success)
       res.send({ status: 'Success', message: 'Saved successfully', data: null })
@@ -195,6 +205,7 @@ router.post('/room-context', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { using, roomId } = req.body as { using: boolean, roomId: number }
+    globalThis.console.log('Update room context request:', { userId, roomId, using })
     const success = await updateRoomUsingContext(userId, roomId, using)
     if (success)
       res.send({ status: 'Success', message: 'Saved successfully', data: null })
@@ -211,6 +222,7 @@ router.post('/room-delete', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { roomId } = req.body as { roomId: number }
+    globalThis.console.log('Delete room request:', { userId, roomId })
     if (!roomId || !await existsChatRoom(userId, roomId)) {
       res.send({ status: 'Fail', message: 'Unknown room', data: null })
       return

@@ -4,7 +4,7 @@ import * as process from 'node:process'
 import jwt from 'jsonwebtoken'
 import { authProxyHeaderName, getCacheConfig } from '../storage/config'
 import { Status, UserRole } from '../storage/model'
-import { createUser, getUser, getUserById } from '../storage/mongo'
+import { createUser, getUser, getUserById } from '../storage/mysql'
 
 async function auth(req, res, next) {
   const config = await getCacheConfig()
@@ -17,7 +17,7 @@ async function auth(req, res, next) {
         return
       }
       const user = await getUser(username)
-      req.headers.userId = user._id.toString()
+      req.headers.userId = user.id.toString()
       next()
     }
     catch (error) {
@@ -63,7 +63,7 @@ async function getUserId(req: Request): Promise<string | undefined> {
         const isRoot = username.toLowerCase() === process.env.ROOT_USER
         user = await createUser(username, '', isRoot ? [UserRole.Admin] : [UserRole.User], Status.Normal, 'Created by auth proxy.')
       }
-      return user._id.toString()
+      return user.id.toString()
     }
 
     // no Authorization info is received without login

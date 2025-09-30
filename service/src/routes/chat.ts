@@ -3,7 +3,6 @@ import type { ChatInfo, ChatOptions, UsageResponse, UserInfo } from '../storage/
 import type { RequestProps } from '../types'
 import * as console from 'node:console'
 import Router from 'express'
-import { ObjectId } from 'mongodb'
 import { abortChatProcess, chatReplyProcess, containsSensitiveWords } from '../chatgpt'
 import { auth } from '../middleware/auth'
 import { limiter } from '../middleware/limiter'
@@ -22,7 +21,7 @@ import {
   insertChatUsage,
   updateAmountMinusOne,
   updateChat,
-} from '../storage/mongo'
+} from '../storage/mysql'
 import { isNotEmptyString } from '../utils/is'
 
 export const router = Router()
@@ -33,6 +32,11 @@ router.get('/chat-history', auth, async (req, res) => {
     const roomId = +req.query.roomId
     const lastId = req.query.lastId as string
     const all = req.query.all as string
+    globalThis.console.log('Get chat-history request:', { userId, roomId, lastId, all })
+    if (Number.isNaN(roomId)) {
+      res.send({ status: 'Success', message: 'Invalid roomId', data: [] })
+      return
+    }
     if ((!roomId || !await existsChatRoom(userId, roomId)) && (all === null || all === 'undefined' || all === undefined || all.trim().length === 0)) {
       res.send({ status: 'Success', message: null, data: [] })
       return
@@ -126,6 +130,7 @@ router.get('/chat-response-history', auth, async (req, res) => {
     const roomId = +req.query.roomId
     const uuid = +req.query.uuid
     const index = +req.query.index
+    globalThis.console.log('Get chat-response-history request:', { userId, roomId, uuid, index })
     if (!roomId || !await existsChatRoom(userId, roomId)) {
       res.send({ status: 'Success', message: null, data: [] })
       return
@@ -182,6 +187,7 @@ router.post('/chat-delete', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { roomId, uuid, inversion } = req.body as { roomId: number, uuid: number, inversion: boolean }
+    globalThis.console.log('Delete chat request:', { userId, roomId, uuid, inversion })
     if (!roomId || !await existsChatRoom(userId, roomId)) {
       res.send({ status: 'Fail', message: 'Unknown room', data: null })
       return
@@ -198,6 +204,7 @@ router.post('/chat-delete', auth, async (req, res) => {
 router.post('/chat-clear-all', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
+    globalThis.console.log('Clear all chats request for user:', userId)
     await deleteAllChatRooms(userId)
     res.send({ status: 'Success', message: null, data: null })
   }
@@ -211,6 +218,7 @@ router.post('/chat-clear', auth, async (req, res) => {
   try {
     const userId = req.headers.userId as string
     const { roomId } = req.body as { roomId: number }
+    globalThis.console.log('Clear chat request:', { userId, roomId })
     if (!roomId || !await existsChatRoom(userId, roomId)) {
       res.send({ status: 'Fail', message: 'Unknown room', data: null })
       return
@@ -234,6 +242,7 @@ router.post('/chat-process', [auth, limiter], async (req, res) => {
 
   let { roomId, uuid, regenerate, prompt, uploadFileKeys, options = {}, systemMessage, temperature, top_p } = req.body as RequestProps
   const userId = req.headers.userId.toString()
+  globalThis.console.log('Chat process request:', { userId, roomId, uuid, regenerate, prompt, options, systemMessage, temperature, top_p })
   const config = await getCacheConfig()
   const room = await getChatRoom(userId, roomId)
   if (room == null)
@@ -265,7 +274,7 @@ router.post('/chat-process', [auth, limiter], async (req, res) => {
   try {
     // If use the fixed fakeuserid(some probability of duplicated with real ones), redefine user which is send to chatReplyProcess
     if (userId === '6406d8c50aedd633885fa16f') {
-      user = { _id: userId, roles: [UserRole.User], useAmount: 999, limit_switch: false } as UserInfo
+      user = { id: Number(userId), roles: [UserRole.User], useAmount: 999, limit_switch: false } as UserInfo
     }
     else {
       // If global usage count limit is enabled, check can use amount before process chat.
@@ -327,7 +336,7 @@ router.post('/chat-process', [auth, limiter], async (req, res) => {
       temperature,
       top_p,
       user,
-      messageId: message._id.toString(),
+      messageId: message.id.toString(),
       room,
       chatUuid: uuid,
     })
@@ -359,14 +368,14 @@ router.post('/chat-process', [auth, limiter], async (req, res) => {
       if (regenerate && message.options.messageId) {
         const previousResponse = message.previousResponse || []
         previousResponse.push({ response: message.response, options: message.options })
-        await updateChat(message._id as unknown as string, result.data.reasoning, result.data.text, result.data.id, model, result.data.detail?.usage as UsageResponse, previousResponse as [])
+        await updateChat(message.id as unknown as string, result.data.reasoning, result.data.text, result.data.id, model, result.data.detail?.usage as UsageResponse, previousResponse as [])
       }
       else {
-        await updateChat(message._id as unknown as string, result.data.reasoning, result.data.text, result.data.id, model, result.data.detail?.usage as UsageResponse)
+        await updateChat(message.id as unknown as string, result.data.reasoning, result.data.text, result.data.id, model, result.data.detail?.usage as UsageResponse)
       }
 
       if (result.data.detail?.usage) {
-        await insertChatUsage(new ObjectId(req.headers.userId), roomId, message._id, result.data.id, model, result.data.detail?.usage as UsageResponse)
+        await insertChatUsage(Number(req.headers.userId), roomId, message.id, result.data.id, model, result.data.detail?.usage as UsageResponse)
       }
       // update personal useAmount moved here
       // if not fakeuserid, and has valid user info and valid useAmount set by admin nut null and limit is enabled
@@ -385,6 +394,7 @@ router.post('/chat-abort', [auth, limiter], async (req, res) => {
   try {
     const userId = req.headers.userId.toString()
     const { chatUuid } = req.body as { chatUuid: number }
+    globalThis.console.log('Abort chat request:', { userId, chatUuid })
     abortChatProcess(userId, chatUuid)
     res.send({ status: 'Success', message: 'OK', data: null })
   }
